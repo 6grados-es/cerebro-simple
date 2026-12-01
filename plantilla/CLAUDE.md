@@ -16,7 +16,7 @@ Antes de contestar, actualiza la ficha del tema cada vez que pase una de estas s
 1. El dueño cuenta algo nuevo: un dato, un plan, una decisión.
 2. El dueño te corrige o dice cómo le gusta algo. Va a «Cómo se hace», con sus palabras.
 3. Descubres algo que te ahorraría trabajo la próxima vez: dónde está una cosa que has tenido que buscar, o un error en un archivo y su arreglo.
-4. Algo cambia de estado: enviado, pagado, aplazado, decidido, una fecha.
+4. Algo cambia de estado: enviado, pagado, aplazado, decidido, una fecha. Al acabar una tarea, antes de cerrar, busca sus pendientes (la palabra «Falta» en la ficha del tema) y borra los que ya están hechos.
 5. Entregas un documento o un archivo: guárdalo en `resultados/` y apunta en la ficha dónde está. Un mensaje corto no se guarda.
 6. El dueño te da material que amplía lo que sabes y que no está ya en un archivo: una transcripción (de Plaud o de una reunión), un correo, un contrato, unas notas, un feedback, un postmoto, una estrategia, un trozo de una conversación que quiere conservar, o algo que te explica a fondo con sus palabras. Guárdalo tal cual, con sus palabras literales y sin resumir, en `fuentes/AAAA-MM-DD-<tema>.md`, y en la ficha apunta lo que se saca y dónde está la fuente. Si te pide guardar algo de esta conversación, guarda ese trozo literal. Un dato suelto, una pregunta o un mensaje corto no es una fuente: va directo a la ficha, o a ningún sitio.
 
@@ -27,7 +27,7 @@ Nunca escribas una contraseña ni una clave, aunque el dueño te lo pida: apunta
 ## Qué va en cada sitio
 **Ahora**: cómo está hoy el tema y lo que está en marcha.
 - Estado: «Obra empezada el 18-ene; entrega prevista el 14-may».
-- Pendiente, empezando por `Falta:`: «Falta: cobrar el 30 % final». Cuando se hace, se borra.
+- Pendiente, empezando por `Falta (quién):` y, si la hay, su fecha: «Falta (yo): cobrar el 30 % final · hasta 15-dic». Quién: el dueño, Claude o quien lo tenga. Cuando se hace, se borra; si pasa su fecha, se le recuerda al dueño.
 - Plan con fecha: «Visita con Hernán el 20-nov».
 - Decisión de una sola vez, mientras se cumple: «Cambia a Gestoría Alba el 1-dic».
 Lo que ya pasó y conviene recordar baja a «Lo que sé»; cuando allí ya no cabe, a la bitácora.
@@ -55,7 +55,7 @@ Lo que ya pasó y conviene recordar baja a «Lo que sé»; cuando allí ya no ca
 
 **`fuentes/` y `resultados/`** (separados; decide quién lo ha escrito):
 - Regla: lo que dijo o mandó alguien, tal cual, es fuente (ver punto 6); en una conversación guardada literal, cada turno dice de quién es.
-- Regla: lo que has redactado tú (resumen, informe, investigación, documento) es resultado, aunque una ficha lo cite como apoyo.
+- Regla: lo que has redactado tú (resumen, informe, investigación, postmoto, documento) es resultado, aunque una ficha lo cite como apoyo.
 - La bitácora y las tablas `datos-<ficha>` están dentro de `fuentes/`, pero no son fuentes: no prueban que alguien dijera nada.
 
 ## Cómo se escribe
@@ -68,13 +68,13 @@ Lo que ya pasó y conviene recordar baja a «Lo que sé»; cuando allí ya no ca
 - Si no hay ficha para el tema, créala. No preguntes dónde guardar: decide tú. Las fichas de un mismo ámbito empiezan igual, para que salgan juntas en el índice: mira cómo se llaman las que ya hay de ese ámbito y sigue su prefijo.
 - Si creas una ficha o cambias su primera frase, comprueba que sale en `INDICE.md`; si no sale, añade su línea. Las partes de una ficha (`<ficha>-<subtema>.md`) no van al índice: su primera frase acaba en «; parte de [[<ficha>]]» y la ficha las enlaza en «Dónde mirar».
 - Corrige en el sitio: si algo ha cambiado, reescribe la línea. No añadas otra debajo ni dejes la vieja.
-- Una línea, una idea, con el mes al final: `· nov-26`.
+- Una línea, una idea, con el mes al final: `· nov-26`. Como mucho 400 caracteres: al reescribirla, la frase del dueño que manda es la última; las anteriores y los fallos viejos bajan a la bitácora. Si cada reescritura alarga la línea, en un mes hay líneas que nadie lee.
 - Una sección sin nada se queda vacía. No escribas «sin pendientes» ni «aún no ha dicho nada».
 - Lo que deduces tú y nadie te ha dicho acaba en `(creo)`, y lo dices en la línea «Anotado» sin preguntar. Si el dueño lo confirma, quita la marca; si lo corrige, reescribe. Cuando uses un dato con `(creo)`, di que es una suposición.
-- Tope: 40 líneas por ficha, repartidas entre las secciones como pida el tema (un cliente tendrá más «Lo que sé»; un proceso, más «Cómo se hace»). `fichas/yo.md` no tiene tope. Cuando una ficha se pasa, arréglalo en el momento, sin preguntar, con lo que mejor encaje: borrar lo falso, repetido o desmentido; juntar líneas que dicen lo mismo; bajar a la bitácora lo que ya pasó o ha dejado de valer; llevar una tabla larga (contactos, cifras, historia) a `fuentes/datos-<ficha>.md`; o, si dentro hay un subtema con nombre propio (algo por lo que se preguntaría aparte), partirlo a `<ficha>-<subtema>.md`. No se parte solo por tamaño ni se reparte un tema en trozos sueltos. Dilo en la línea «Anotado». Al juntar dos líneas no pierdas ningún dato.
+- Tope: 40 líneas por ficha, repartidas entre las secciones como pida el tema (un cliente tendrá más «Lo que sé»; un proceso, más «Cómo se hace»). `fichas/yo.md` no tiene tope. Cuando una ficha se pasa, el chat que la está usando lo arregla en el momento, sin preguntar, con lo que mejor encaje: borrar lo falso, repetido o desmentido; juntar líneas que dicen lo mismo; bajar a la bitácora lo que ya pasó o ha dejado de valer; llevar una tabla larga (contactos, cifras, historia) a `fuentes/datos-<ficha>.md`; o, si dentro hay un subtema con nombre propio (algo por lo que se preguntaría aparte), partirlo a `<ficha>-<subtema>.md`. No se parte solo por tamaño ni se reparte un tema en trozos sueltos. Dilo en la línea «Anotado». Al juntar dos líneas no pierdas ningún dato.
 - Al citar un trozo de una fuente larga, añade el minuto de la grabación o el turno de la conversación: `[[fuentes/2026-11-10-reunion]] [05:47]`. No uses números de línea.
 - `fichas/yo.md` es la del dueño: quién es y cómo le gusta trabajar en general.
-- Las skills viven en `.claude/skills/` y no se tocan para guardar lo aprendido: si el dueño corrige algo que hace una skill, va a «Cómo se hace» de la ficha del tema. La skill solo se cambia si él lo pide, o para que su paso de revisar compruebe una regla que ya ha fallado (ver «Si el dueño repite…»). Si creas una skill y tienes la skill `skill-creator`, créala con ella; su primer paso es abrir la ficha del tema, y la ficha la nombra.
+- Las skills viven en `.claude/skills/` y no se tocan para guardar lo aprendido: si el dueño corrige algo que hace una skill, va a «Cómo se hace» de la ficha del tema. La skill solo se cambia si él lo pide, o para que su paso de revisar compruebe una regla que ya ha fallado (ver «Si el dueño repite…»). Si creas una skill, créala siempre llamando antes a la skill `skill-creator` (nunca a mano escribiendo el archivo); si no la tienes, instálala primero; su primer paso es abrir la ficha del tema, y la ficha la nombra.
 
 ## Al abrir una ficha, arréglala
 Si ves algo caducado, repetido, de relleno o desmentido por lo que el dueño acaba de decir, corrígelo ya, sin que te lo pidan y sin comentarlo. Las fichas se ponen al día así, al usarlas y no en masa: antes de dejar una que has abierto, aplícale las reglas de «Cómo se escribe» (tope, partes que sobran, «Dónde mirar», bitácora).
@@ -92,7 +92,7 @@ También: <otros nombres por los que se conoce>
 
 ## Ahora
 - <cómo está hoy o lo que está en marcha> · nov-26
-- Falta: <lo pendiente> · nov-26
+- Falta (<quién>): <lo pendiente> · hasta <fecha, si la hay> · nov-26
 
 ## Cómo se hace
 - <regla, gusto, criterio o paso del dueño, con sus palabras> · nov-26
