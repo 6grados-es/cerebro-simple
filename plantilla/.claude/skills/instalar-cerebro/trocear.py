@@ -10,8 +10,12 @@ Uso (desde la carpeta del cerebro):
       ordenados por fecha. Se salta los chats de menos de 3 mensajes y los ya hechos
       (los que salen en instalacion/progreso.md).
       --desde: solo los chats con algún mensaje desde ese día (por defecto, los últimos 30 días).
-      --tope: máximo de caracteres en total (por defecto 1.500.000); si no cabe todo, entran los chats
-      más recientes y los demás se listan en instalacion/fuera-por-tope.md.
+      --tope: caracteres de cada tanda (por defecto 1.500.000). No deja ningún chat fuera: prepara primero
+      los más recientes y lo que no cabe espera a la tanda siguiente. Al acabar una tanda (sus chats apuntados
+      en progreso.md y borrados de instalacion/chats/), se lanza otra vez y entra lo que faltaba.
+      La cuenta de todos los chats queda en instalacion/carga.json; `comprobar.py carga` dice cuáles faltan.
+      Mientras falte alguno, las carpetas de Code y la fecha de la primera vez se mantienen aunque no se repitan,
+      y lo que se escriba después en un chat de Code que siga abierto no cuenta.
 Antes de escribir, limpia: quita el texto de las skills que la app mete en el turno del dueño, marca como
 «Sistema» lo que no escribió él, numera los turnos y pone a cada uno su fecha real.
 No necesita nada instalado: solo Python 3.
@@ -24,8 +28,14 @@ INST = CEREBRO / "instalacion"
 CHATS = INST / "chats"
 PROYECTOS = Path.home() / ".claude" / "projects"
 MIN_MENSAJES = 3
-MAX_CARACTERES = 90_000  # un chat más largo se corta en partes, por turnos enteros
-TOPE = 1_500_000         # caracteres en total que se dan a leer en una instalación
+CORTO = 10_000           # con menos mensajes que esos, solo se salta si además tiene poco texto
+MAX_CARACTERES = 90_000  # un chat más largo se corta en partes, por turnos enteros; un turno más largo, en trozos
+TOPE = 1_500_000         # caracteres que se dan a leer en cada tanda
+
+# En Windows, Python usa la codificación del sistema si no se le dice otra, y falla con los acentos y los emojis.
+for salida in (sys.stdout, sys.stderr):
+    if hasattr(salida, "reconfigure"):
+        salida.reconfigure(encoding="utf-8", errors="replace")
 
 SKILL = ("Base directory for this skill:",)
 SISTEMA = ("Codebase and user instructions are shown below", "<task-notification>", "<system-reminder>",
@@ -72,8 +82,19 @@ def hechos():
     p = INST / "progreso.md"
     if not p.exists():
         return set()
-    nombres = re.findall(r"^- `?([^\s`]+?)(?:\.md)?`?\s*$", p.read_text(), re.M)
+    nombres = re.findall(r"^- `?([^\s`]+?)(?:\.md)?`?\s*$", p.read_text(encoding="utf-8-sig", errors="replace"), re.M)
     return {n + ".md" for n in nombres}
+
+
+def a_medias():
+    """La carga anterior, si quedó algún chat sin leer."""
+    p = INST / "carga.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))
+        ya = hechos()
+        if any(n not in ya for c in d["entran"] for n in c["partes"]):
+            return d
+    return {}
 
 
 def texto_bloques(c):
@@ -88,19 +109,24 @@ def texto_bloques(c):
 
 # ---------- claude.ai (exportación) ----------
 def leer_export():
-    datos = None
+    juntos = {}     # puede haber varios zip: se juntan, y de un chat repetido vale la versión con más mensajes
+
+    def anadir(datos):
+        for k, conv in enumerate(datos if isinstance(datos, list) else datos.get("conversations", [])):
+            clave = conv.get("uuid") or f"{conv.get('created_at')}-{conv.get('name')}-{k}"
+            if clave not in juntos or len(conv.get("chat_messages", [])) >= len(juntos[clave].get("chat_messages", [])):
+                juntos[clave] = conv
+
     for z in sorted(INST.glob("*.zip")):
         with zipfile.ZipFile(z) as f:
             for n in f.namelist():
                 if n.endswith("conversations.json"):
-                    datos = json.loads(f.read(n))
+                    anadir(json.loads(f.read(n)))
     for j in sorted(INST.rglob("conversations.json")):
         if "chats" not in j.parts:
-            datos = json.loads(j.read_text())
-    if datos is None:
-        return []
+            anadir(json.loads(j.read_text(encoding="utf-8-sig")))
     chats = []
-    for conv in datos if isinstance(datos, list) else datos.get("conversations", []):
+    for conv in juntos.values():
         msgs = []
         for m in conv.get("chat_messages", []):
             quien = "Dueño" if m.get("sender") == "human" else "Claude"
@@ -125,11 +151,12 @@ def leer_export():
 
 # ---------- pestaña Code (transcripciones locales) ----------
 def carpetas_code():
-    yo = str(CEREBRO).replace("/", "-")
+    # Así nombra la app la carpeta de cada proyecto. Se miran las dos formas de la ruta: en Windows puede venir abreviada.
+    yo = {re.sub(r"[^A-Za-z0-9]", "-", str(c)).lower() for c in (CEREBRO, CEREBRO.resolve())}
     out = []
     if PROYECTOS.is_dir():
         for d in sorted(PROYECTOS.iterdir()):
-            if d.is_dir() and d.name != yo:
+            if d.is_dir() and d.name.lower() not in yo:
                 n = len(list(d.glob("*.jsonl")))
                 if n:
                     out.append((d, n))
@@ -142,12 +169,12 @@ def limpio(t):
     return t.strip()
 
 
-def leer_code(carpetas):
+def leer_code(carpetas, corte):
     chats = []
     for d in carpetas:
         for f in sorted(d.glob("*.jsonl")):
             msgs, fecha, titulo = [], "", ""
-            for l in f.read_text(errors="replace").splitlines():
+            for l in f.read_text(encoding="utf-8", errors="replace").splitlines():
                 try:
                     o = json.loads(l)
                 except Exception:
@@ -159,7 +186,7 @@ def leer_code(carpetas):
                         isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
                     continue
                 t = limpio(texto_bloques(c))
-                if not t:
+                if not t or (o.get("timestamp") or "") > corte:
                     continue
                 fecha = fecha or (o.get("timestamp") or "")[:10]
                 quien = "Dueño" if o["type"] == "user" else "Claude"
@@ -171,64 +198,94 @@ def leer_code(carpetas):
     return chats
 
 
-def escribir(chats, desde, tope):
+def trozos(txt, maximo):
+    """Parte un texto sin perder nada: por párrafos, si no por líneas, si no por espacios y, si no hay, por donde caiga."""
+    out = []
+    while len(txt) > maximo:
+        corte = next((c for c in (txt.rfind(x, maximo // 2, maximo) for x in ("\n\n", "\n", " ")) if c > 0), maximo)
+        out.append(txt[:corte])
+        txt = txt[corte:]
+    return out + [txt]
+
+
+def en_partes(c):
+    """(nombre, texto) de cada parte del chat, con todo su texto."""
+    nd = nc = 0
+    turnos, partido = [], False
+    for q, ts, txt in c["mensajes"]:
+        q, txt = etiqueta(q, txt)
+        if not txt:
+            continue
+        d = dia(ts) if ts else ""
+        if q == "Dueño":
+            nd += 1; cab = f"## Dueño [{nd}]" + (f" · {d}" if d else "")
+        elif q == "Claude":
+            nc += 1; cab = f"## Claude [{nc}]" + (f" · {d}" if d else "")
+        else:
+            cab = "## Sistema"
+        ts_ = trozos(txt, MAX_CARACTERES - len(cab) - 2)
+        partido = partido or len(ts_) > 1
+        turnos += [f"{cab}\n\n{x}" for x in ts_]       # cada trozo repite la cabecera de su turno
+    partes, actual = [], ""
+    for tu in turnos:
+        if actual and len(actual) + len(tu) > MAX_CARACTERES:
+            partes.append(actual); actual = ""
+        actual += ("\n\n" if actual else "") + tu
+    if actual:
+        partes.append(actual)
+    base = f"{c['fecha']}-{slug(c['titulo'])}-{c['id']}"
+    # Antes, un turno de más de 90.000 caracteres se recortaba. Los chats con uno llevan otro nombre («trozo»)
+    # para que, si ya se leyeron recortados, se vuelvan a leer enteros.
+    marca = "trozo" if partido else "parte"
+    out = []
+    for k, p in enumerate(partes, 1):
+        cab = f"# {' '.join(c['titulo'].split())}\nFecha: {c['fecha']} · Origen: {c['origen']} · Mensajes: {len(c['mensajes'])}"
+        if len(partes) > 1:
+            cab += f" · Parte {k} de {len(partes)}"
+        out.append((base + (f"-{marca}{k}" if len(partes) > 1 else "") + ".md", cab + "\n\n" + p + "\n"))
+    return out
+
+
+def escribir(chats, desde, tope, carpetas, corte):
     CHATS.mkdir(parents=True, exist_ok=True)
     ya = hechos()
-    nuevos = cortos = viejos = 0
-    fuera = []
-    chats = [c for c in chats if c["fecha"]]
+    cortos, viejos, entran = [], [], []
     for c in chats:
+        c["fecha"] = c["fecha"] or "sin-fecha"
         c["ultimo"] = max((dia(ts) for _, ts, _ in c["mensajes"] if ts), default=c["fecha"])
     chats.sort(key=lambda c: (c["ultimo"], c["id"]), reverse=True)   # los más recientes entran primero
-    gastado = 0
+    # Lo que ya está en instalacion/chats/ es de la tanda en marcha y cuenta en ella; lo hecho en otras tandas, no.
+    gastado = sum(len(x.read_text(encoding="utf-8", errors="replace")) for x in CHATS.glob("*.md"))
+    nuevos, lleno = 0, False
     for c in chats:
-        if len(c["mensajes"]) < MIN_MENSAJES:
-            cortos += 1
+        largo = sum(len(t) for _, _, t in c["mensajes"])
+        if not largo or (len(c["mensajes"]) < MIN_MENSAJES and largo < CORTO):
+            cortos.append(c["titulo"])
             continue
         if c["ultimo"] < desde:
-            viejos += 1
+            viejos.append(c["titulo"])
             continue
-        nd = nc = 0
-        turnos = []
-        for q, ts, txt in c["mensajes"]:
-            q, txt = etiqueta(q, txt)
-            if not txt:
-                continue
-            d = dia(ts) if ts else ""
-            if q == "Dueño":
-                nd += 1; cab = f"## Dueño [{nd}]" + (f" · {d}" if d else "")
-            elif q == "Claude":
-                nc += 1; cab = f"## Claude [{nc}]" + (f" · {d}" if d else "")
-            else:
-                cab = "## Sistema"
-            turnos.append(f"{cab}\n\n{txt}")
-        partes, actual = [], ""
-        for tu in turnos:
-            if actual and len(actual) + len(tu) > MAX_CARACTERES:
-                partes.append(actual); actual = ""
-            actual += ("\n\n" if actual else "") + tu[:MAX_CARACTERES]
-        if actual:
-            partes.append(actual)
-        total = sum(len(x) for x in partes)
-        base = f"{c['fecha']}-{slug(c['titulo'])}-{c['id']}"
-        if gastado + total > tope:
-            fuera.append(f"- {base} ({total // 1000} mil caracteres, último mensaje el {c['ultimo']})")
-            continue
-        gastado += total
-        for k, p in enumerate(partes, 1):
-            nombre = base + (f"-parte{k}" if len(partes) > 1 else "") + ".md"
+        partes = en_partes(c)
+        entran.append({"titulo": " ".join(c["titulo"].split())[:80], "ultimo": c["ultimo"], "partes": [n for n, _ in partes]})
+        for nombre, texto in partes:
             if nombre in ya or (CHATS / nombre).exists():
                 continue
-            cab = f"# {' '.join(c['titulo'].split())}\nFecha: {c['fecha']} · Origen: {c['origen']} · Mensajes: {len(c['mensajes'])}"
-            if len(partes) > 1:
-                cab += f" · Parte {k} de {len(partes)}"
-            (CHATS / nombre).write_text(cab + "\n\n" + p + "\n")
-            nuevos += 1
-    if fuera:
-        (INST / "fuera-por-tope.md").write_text("Chats que no se han leído por el tope de la instalación (los más antiguos):\n" + "\n".join(fuera) + "\n")
+            # Al menos una parte entra siempre: un chat más grande que la tanda se reparte entre varias.
+            lleno = lleno or (gastado > 0 and gastado + len(texto) > tope)
+            if lleno:
+                continue
+            (CHATS / nombre).write_text(texto, encoding="utf-8", errors="replace")
+            gastado += len(texto); nuevos += 1
+    (INST / "carga.json").write_text(json.dumps(
+        {"total": len(chats), "cortos": len(cortos), "desde": desde, "viejos": len(viejos),
+         "code": [str(d) for d in carpetas], "corte": corte, "entran": entran},
+        ensure_ascii=False, indent=1), encoding="utf-8")
+    (INST / "fuera-por-tope.md").unlink(missing_ok=True)     # lo dejaba la versión que sí descartaba chats
     pend = sorted(x.name for x in CHATS.glob("*.md") if x.name not in ya)
-    print(f"Chats por leer: {len(pend)} ({gastado // 1000} mil caracteres; nuevos ahora: {nuevos}; ya hechos antes: {len(ya)}; "
-          f"cortos: {cortos}; anteriores al {desde}: {viejos}; fuera por el tope: {len(fuera)})")
+    espera = sum(1 for e in entran for n in e["partes"] if n not in ya and not (CHATS / n).exists())
+    print(f"Por leer en esta tanda: {len(pend)} archivos ({gastado // 1000} mil caracteres; nuevos ahora: {nuevos}). "
+          f"Esperan a otra tanda: {espera}.")
+    print(f"Chats encontrados: {len(chats)} · para leer: {len(entran)} · cortos: {len(cortos)} · sin mensajes desde el {desde}: {len(viejos)}")
     for n in pend:
         print("  " + n)
 
@@ -249,11 +306,17 @@ if __name__ == "__main__":
     for i, x in enumerate(a):
         if x == "--code" and i + 1 < len(a):
             elegidas.append(Path(a[i + 1]).expanduser())
-    from datetime import date, timedelta
-    desde, tope = (date.today() - timedelta(days=30)).isoformat(), TOPE
+    from datetime import date, datetime, timedelta, timezone
+    antes = a_medias()
+    elegidas += [d for d in map(Path, antes.get("code", [])) if d not in elegidas]
+    corte = antes.get("corte") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    desde, tope = antes.get("desde") or (date.today() - timedelta(days=30)).isoformat(), TOPE
+    viejo = INST / "fuera-por-tope.md"     # chats que descartó la versión anterior: que la fecha no los deje fuera ahora
+    if viejo.exists() and not antes:
+        desde = min([desde] + re.findall(r"ltimo mensaje el (\d{4}-\d\d-\d\d)", viejo.read_text(encoding="utf-8", errors="replace")))
     for i, x in enumerate(a):
         if x == "--desde" and i + 1 < len(a):
             desde = a[i + 1]
         if x == "--tope" and i + 1 < len(a):
             tope = int(a[i + 1])
-    escribir(leer_export() + leer_code(elegidas), desde, tope)
+    escribir(leer_export() + leer_code(elegidas, corte), desde, tope, elegidas, corte)

@@ -3,12 +3,17 @@
 
 Uso (desde la carpeta del cerebro):
   python3 .claude/skills/instalar-cerebro/comprobar.py copia     guarda cómo están las fichas (antes de escribir)
+  python3 .claude/skills/instalar-cerebro/comprobar.py tanda     ¿tienen nota todos los chats de la tanda?
+  python3 .claude/skills/instalar-cerebro/comprobar.py carga     cuántos chats había, cuántos han entrado y cuáles faltan
   python3 .claude/skills/instalar-cerebro/comprobar.py citas     quita las «» a las frases que el dueño no escribió tal cual
   python3 .claude/skills/instalar-cerebro/comprobar.py reten     aparta fuentes y resultados con listas de teléfonos o correos, y tapa claves
   python3 .claude/skills/instalar-cerebro/comprobar.py fichas    ¿se ha perdido alguna línea de antes? ¿enlaces rotos? ¿fichas de más de 40 líneas?
 """
-import difflib, re, shutil, sys
+import difflib, json, re, shutil, sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+from trocear import hechos      # también deja la salida en UTF-8, que en Windows no lo es
 
 C = Path.cwd()
 I = C / "instalacion"
@@ -29,7 +34,7 @@ def del_dueno():
     """Todo lo que el dueño escribió en los chats troceados, junto y normalizado."""
     out = []
     for f in sorted((I / "chats").glob("*.md")):
-        tro = TURNO.split(f.read_text(errors="ignore"))
+        tro = TURNO.split(f.read_text(encoding="utf-8", errors="ignore"))
         out += [tro[k + 1] for k in range(1, len(tro) - 1, 2) if tro[k].startswith("Dueño")]
     return norm("\n".join(out))
 
@@ -53,10 +58,10 @@ def citas():
         return d
 
     for f in sorted((I / "notas").glob("*.md")):
-        t = f.read_text()
+        t = f.read_text(encoding="utf-8")
         n = re.sub(r"«([^«»]+)»", una, t)
         if n != t:
-            f.write_text(n)
+            f.write_text(n, encoding="utf-8")
     print(f"citas entre «»: {total} · sin comillas por no ser literales del dueño: {quitadas}")
 
 
@@ -65,7 +70,7 @@ def reten():
     (I / "retenidas").mkdir(parents=True, exist_ok=True)
     for carpeta in ("fuentes", "resultados"):
         for f in sorted((C / carpeta).rglob("*.md")):
-            t = f.read_text(errors="ignore")
+            t = f.read_text(encoding="utf-8", errors="ignore")
             tel = {re.sub(r"\D", "", x)[-9:] for x in TEL.findall(t)}
             cor = {x.lower() for x in CORREO.findall(t)}
             if len(tel) >= 3 or len(cor) >= 4:
@@ -74,14 +79,40 @@ def reten():
                 continue
             n = CLAVE.sub("[no se guarda]", IBAN.sub("[cuenta bancaria: no se guarda]", DNI.sub("[documento de identidad: no se guarda]", t)))
             if n != t:
-                f.write_text(n); tapadas += 1
+                f.write_text(n, encoding="utf-8"); tapadas += 1
     print(f"apartadas en instalacion/retenidas/: {apartadas} · archivos con algo tapado: {tapadas}")
     if apartadas:
         print("Dile al dueño que hay archivos apartados por llevar listas de contactos, y que decida él si entran.")
 
 
+def tanda():
+    """Los chats de la tanda sin nota: no se han leído, aunque progreso.md diga que sí."""
+    sin = [f.name for f in sorted((I / "chats").glob("*.md"))
+           if not ((I / "notas" / f.name).exists() and (I / "notas" / f.name).read_text(encoding="utf-8", errors="ignore").strip())]
+    for n in sin:
+        print(f"  SIN LEER · {n}")
+    print(f"chats de la tanda: {len(list((I / 'chats').glob('*.md')))} · sin nota: {len(sin)}")
+    return 1 if sin else 0
+
+
+def carga():
+    p = I / "carga.json"
+    if not p.exists():
+        print("No hay instalacion/carga.json: lanza antes trocear.py."); return 1
+    d = json.loads(p.read_text(encoding="utf-8"))
+    ya = hechos()
+    faltan = [(c, sum(n not in ya for n in c["partes"])) for c in d["entran"]]
+    faltan = [(c, k) for c, k in faltan if k]
+    print(f"Chats que había: {d['total']} · han entrado enteros: {len(d['entran']) - len(faltan)} · faltan: {len(faltan)}")
+    print(f"No se leen: {d['cortos']} por cortos y {d['viejos']} sin mensajes desde el {d['desde']}")
+    for c, k in faltan:
+        print(f"  FALTA · {c['titulo']} (último mensaje: {c['ultimo']}; {k} de {len(c['partes'])} partes)")
+    print("LA CARGA NO HA TERMINADO: lanza otra vez trocear.py y sigue con la tanda siguiente." if faltan else "CARGA COMPLETA.")
+    return 1 if faltan else 0
+
+
 def datos(p):
-    return [l.rstrip() for l in p.read_text().splitlines() if l.startswith("- ")]
+    return [l.rstrip() for l in p.read_text(encoding="utf-8").splitlines() if l.startswith("- ")]
 
 
 def nucleo(l):
@@ -109,7 +140,7 @@ def fichas():
                 print(f"  CAMBIADA O PERDIDA · {p.stem}\n     antes: {l[:260]}\n     hoy:   {(cerca[0] if cerca else '')[:260]}")
     rotos = largas = 0
     for n, p in sorted((x.stem, x) for x in F.glob("*.md")):
-        t = p.read_text()
+        t = p.read_text(encoding="utf-8")
         for e in re.findall(r"\[\[([^\]|#]+)", t):
             e = e.strip()
             if not ((F / f"{e}.md").exists() or (C / f"{e}.md").exists() or (C / e).exists()):
@@ -131,8 +162,11 @@ if __name__ == "__main__":
     if orden == "copia":
         d = I / "fichas-antes"
         if d.exists():
-            shutil.rmtree(d)
-        shutil.copytree(C / "fichas", d); print("copia de las fichas en", d)
+            print("Ya hay copia de esta tanda, se deja como está:", d)     # se cortó a medias: la buena es la de antes
+        else:
+            shutil.copytree(C / "fichas", d); print("copia de las fichas en", d)
+    elif orden == "tanda": sys.exit(tanda())
+    elif orden == "carga": sys.exit(carga())
     elif orden == "citas": citas()
     elif orden == "reten": reten()
     elif orden == "fichas": fichas()

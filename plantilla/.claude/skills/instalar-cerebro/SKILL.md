@@ -1,11 +1,13 @@
 ---
 name: instalar-cerebro
-description: Llena el cerebro la primera vez leyendo los chats de Claude del dueño del último mes (la exportación de claude.ai y los chats de la pestaña Code), con un lector por chat y un escritor por ficha, y crea las fichas, las fuentes y los resultados. Pensada para caber en media sesión de un plan Pro. Úsala cuando el dueño diga «instala mi cerebro», «carga mis chats», «lee mis chats antiguos» o «sigue con la instalación». Se puede cortar y seguir.
+description: Llena el cerebro la primera vez leyendo los chats de Claude del dueño del último mes (la exportación de claude.ai y los chats de la pestaña Code), con un lector por chat y un escritor por ficha, y crea las fichas, las fuentes y los resultados. Los lee todos, por tandas; cada tanda está pensada para caber en media sesión de un plan Pro. Úsala cuando el dueño diga «instala mi cerebro», «carga mis chats», «lee mis chats antiguos» o «sigue con la instalación». Se puede cortar y seguir.
 ---
 
 # Instalar el cerebro
 
 Lee los chats recientes del dueño y llena `fichas/`, `fuentes/` y `resultados/` con las reglas de `CLAUDE.md`. Se hace una vez. Si se corta por el límite de uso, al volver a decir «instala mi cerebro» sigue por donde iba.
+
+**Ningún chat se queda fuera por su tamaño.** Un chat largo se parte y se lee entero, y si no caben todos en una tanda se hacen más tandas. La instalación solo está terminada cuando `comprobar.py carga` dice «CARGA COMPLETA».
 
 Lo que gasta uso son los agentes; lo que no gasta son los guiones (`trocear.py` y `comprobar.py`). Por eso todo lo que se puede comprobar con un guion se comprueba con un guion, y cada chat lo lee un solo agente.
 
@@ -19,16 +21,18 @@ Lo que gasta uso son los agentes; lo que no gasta son los guiones (`trocear.py` 
 3. Trocea:
    `python3 .claude/skills/instalar-cerebro/trocear.py --code <carpeta> --code <carpeta>` (o `--code-todas`).
    - Deja en `instalacion/chats/` un archivo por chat (los largos, en partes), ya limpio: sin el texto de las skills, con «Sistema» en lo que no escribió el dueño, los turnos numerados y cada uno con su fecha real.
-   - Solo entran los chats con mensajes de los últimos 30 días (`--desde AAAA-MM-DD` para cambiarlo) y hasta 1.500.000 caracteres (`--tope N`). Si no cabe todo, entran los más recientes y los demás quedan listados en `instalacion/fuera-por-tope.md`. No subas el tope por tu cuenta: es lo que hace que la instalación quepa en media sesión.
-4. `python3 .claude/skills/instalar-cerebro/comprobar.py copia` (guarda cómo están las fichas antes de escribir).
+   - Entran los chats con mensajes de los últimos 30 días (`--desde AAAA-MM-DD` para cambiarlo). Cada vez prepara una tanda de hasta 1.500.000 caracteres (`--tope N`), de los más recientes a los más antiguos; lo que no cabe espera a la siguiente. No subas el tope por tu cuenta: es lo que hace que una tanda quepa en media sesión.
+   - Si vienes de un corte, lánzalo igual (recuerda solo las carpetas y la fecha de la primera vez): no repite lo que ya está en `instalacion/progreso.md`. Si no queda nada por leer de la tanda y hay notas en `instalacion/notas/`, sigue en el paso 3.
+   - Si en `instalacion/` hay un `fuera-por-tope.md`, es de una versión anterior que sí dejaba chats fuera: lanza `trocear.py` y entrarán ahora.
+4. `python3 .claude/skills/instalar-cerebro/comprobar.py copia` (guarda cómo están las fichas antes de escribir esta tanda).
 
-## 2. Un lector por chat, en tandas de 5
+## 2. Un lector por chat, de 5 en 5
 
 Coge los 5 chats más antiguos que queden por leer y lanza un agente por chat, los 5 a la vez, con `model: "sonnet"`. A cada uno le das el encargo de abajo, con el nombre de su chat. Espera a que acaben los 5 antes de seguir.
 
 Encargo para cada agente (sustituye `<chat>`):
 
-> Lee entero `instalacion/chats/<chat>` y las reglas de `CLAUDE.md`. Es un chat antiguo del dueño con Claude. Los turnos van numerados y con su fecha: «## Dueño [3] · 2026-11-12». Solo lo que va bajo «Dueño» lo escribió él; «Sistema» son avisos de la app.
+> Lee entero `instalacion/chats/<chat>`, hasta la última línea aunque tengas que leerlo en varias veces, y las reglas de `CLAUDE.md`. Es un chat antiguo del dueño con Claude. Los turnos van numerados y con su fecha: «## Dueño [3] · 2026-11-12». Solo lo que va bajo «Dueño» lo escribió él; «Sistema» son avisos de la app.
 > 1. Si en el chat hay un original que amplía lo que se sabe (una transcripción, un correo, un contrato, unas notas, un feedback, una estrategia, algo que el dueño explica a fondo con sus palabras), guárdalo tal cual, con sus palabras literales, en `fuentes/<fecha del turno>-<tema>.md`. Si el archivo ya existe, añade `-2` al nombre.
 > 2. Si Claude entregó en el chat un documento acabado (un presupuesto, un informe, un texto largo para usar), guárdalo en `resultados/<fecha del turno>-<tema>.md`. Un mensaje corto no se guarda.
 > 3. No toques `fichas/` ni `INDICE.md`. Escribe en `instalacion/notas/<chat>` las líneas que irían a las fichas, una por línea, con este formato:
@@ -50,14 +54,15 @@ Encargo para cada agente (sustituye `<chat>`):
 > 7. Si no hay nada que guardar, escribe solo `nada` en la nota.
 > Devuelve una línea: cuántas líneas de ficha, fuentes y resultados has dejado.
 
-Cuando acaben los 5, apúntalos al final de `instalacion/progreso.md`, uno por línea, como `- <chat>`, y sigue con la tanda siguiente hasta que no quede ninguno. Entre tanda y tanda no le cuentes nada al dueño.
+Cuando acaben los 5, apúntalos al final de `instalacion/progreso.md`, uno por línea, como `- <chat>`, y sigue con los 5 siguientes hasta que no quede ninguno de `instalacion/chats/`. Entre grupo y grupo no le cuentes nada al dueño.
 
 ## 3. Comprobar sin agentes
 
 Con todas las notas escritas:
 
-1. `python3 .claude/skills/instalar-cerebro/comprobar.py citas`: quita las «» a lo que el dueño no escribió tal cual.
-2. `python3 .claude/skills/instalar-cerebro/comprobar.py reten`: aparta a `instalacion/retenidas/` las fuentes y resultados con listas de teléfonos o correos, y tapa claves, cuentas bancarias y documentos de identidad.
+1. `python3 .claude/skills/instalar-cerebro/comprobar.py tanda`: dice qué chats no tienen nota. Si sale alguno, lanza otra vez su lector y no sigas hasta que no salga ninguno.
+2. `python3 .claude/skills/instalar-cerebro/comprobar.py citas`: quita las «» a lo que el dueño no escribió tal cual.
+3. `python3 .claude/skills/instalar-cerebro/comprobar.py reten`: aparta a `instalacion/retenidas/` las fuentes y resultados con listas de teléfonos o correos, y tapa claves, cuentas bancarias y documentos de identidad.
 
 ## 4. Un escritor por ficha
 
@@ -69,21 +74,28 @@ Con todas las notas escritas:
 3. Rehaz `INDICE.md` con una línea por ficha.
 4. `python3 .claude/skills/instalar-cerebro/comprobar.py fichas`: dice si se ha perdido alguna línea de las que había, si hay enlaces rotos y si alguna ficha pasa de 40 líneas. Arregla tú lo que salga, sin lanzar más agentes.
 
-## 5. Al acabar
+## 5. ¿Faltan chats?
 
-1. Borra `instalacion/chats/`, `instalacion/notas/` e `instalacion/fichas-antes/`. Deja `instalacion/progreso.md`, la exportación y, si existen, `fuera-por-tope.md` y `retenidas/`.
-2. Dile al dueño, en un mensaje corto:
-   - cuántos chats has leído, y cuántos se quedaron fuera por el tope;
+1. Borra `instalacion/chats/`, `instalacion/notas/` e `instalacion/fichas-antes/`. Deja `instalacion/progreso.md`, `instalacion/carga.json`, la exportación y, si existe, `retenidas/`.
+2. `python3 .claude/skills/instalar-cerebro/comprobar.py carga`: dice cuántos chats había, cuántos han entrado enteros y cuáles faltan.
+3. Si falta alguno, la instalación no ha terminado. Díselo al dueño en una línea («Van 19 de 34 chats; sigo con los 15 que faltan») y vuelve al paso 1.3, sin preguntar otra vez por las carpetas. No le preguntes si sigues. Si él te dice que pares, dale la lista de los que faltan y dile que siguen al escribir «sigue con la instalación»; no le digas que el cerebro está instalado del todo.
+
+## 6. Al acabar
+
+Solo con «CARGA COMPLETA»:
+
+1. Dile al dueño, en un mensaje corto:
+   - cuántos chats había, cuántos han entrado enteros y que no falta ninguno; y cuántos no se leen por cortos o por no tener mensajes desde la fecha de corte (con `--desde` más atrás se leen también esos);
    - cuántas fichas, fuentes y resultados han quedado;
    - si hay archivos apartados por llevar listas de contactos;
    - que lea `fichas/yo.md` y te diga lo que no esté bien, porque es la que más se usa.
-3. No hagas informe ni resumen de lo que has guardado. Si quiere saber algo, que pregunte.
+2. No hagas informe ni resumen de lo que has guardado. Si quiere saber algo, que pregunte.
 
 ## Opcional: si sobra uso
 
 Solo si el dueño lo pide o tiene un plan con mucho uso (Max). Cada paso mejora la calidad y multiplica el gasto; dile cuántos agentes son antes de lanzarlo.
 
-1. **Más chats**: `--desde` más atrás y `--tope` más alto.
+1. **Chats más antiguos**: `--desde` más atrás.
 2. **Segundo lector**: otro agente relee cada chat con su nota delante y añade lo que falte o corrige lo que esté mal. Duplica el gasto de la lectura.
 3. **Criba con revisor**: antes de escribir, un agente por tema decide línea a línea qué vale y otro repasa solo lo quitado. Lo que se quite por caducado necesita prueba: la línea posterior que lo da por hecho.
 4. **Reparto por subtemas**: en los temas con más de 30 líneas, un agente las reparte entre la ficha y sus partes antes de escribir, y cada parte la escribe un agente.
