@@ -6,7 +6,7 @@ Uso (desde la carpeta del cerebro):
   python3 .claude/skills/instalar-cerebro/comprobar.py tanda     ¿tienen nota todos los chats de la tanda?
   python3 .claude/skills/instalar-cerebro/comprobar.py carga     cuántos chats había, cuántos han entrado y cuáles faltan
   python3 .claude/skills/instalar-cerebro/comprobar.py citas     quita las «» a las frases que el dueño no escribió tal cual
-  python3 .claude/skills/instalar-cerebro/comprobar.py reten     aparta fuentes y resultados con listas de teléfonos o correos, y tapa claves
+  python3 .claude/skills/instalar-cerebro/comprobar.py reten     aparta las fuentes y resultados de esta tanda con listas de teléfonos o correos, y tapa claves
   python3 .claude/skills/instalar-cerebro/comprobar.py fichas    ¿se ha perdido alguna línea de antes? ¿enlaces rotos? ¿fichas de más de 40 líneas?
 """
 import difflib, json, re, shutil, sys
@@ -65,16 +65,29 @@ def citas():
     print(f"citas entre «»: {total} · sin comillas por no ser literales del dueño: {quitadas}")
 
 
+def originales():
+    """Las fuentes y resultados que hay ahora mismo, con su ruta desde el cerebro."""
+    return sorted(f.relative_to(C).as_posix() for c in ("fuentes", "resultados") for f in (C / c).rglob("*.md"))
+
+
 def reten():
+    # Solo mira lo que ha añadido esta tanda: lo que ya estaba lo usan sus fichas y no se mueve ni se cambia.
+    lista = I / "fichas-antes" / "originales.json"
+    de_antes = set(json.loads(lista.read_text(encoding="utf-8"))) if lista.exists() else set()
     apartadas = tapadas = 0
     (I / "retenidas").mkdir(parents=True, exist_ok=True)
     for carpeta in ("fuentes", "resultados"):
         for f in sorted((C / carpeta).rglob("*.md")):
+            if f.relative_to(C).as_posix() in de_antes:
+                continue
             t = f.read_text(encoding="utf-8", errors="ignore")
             tel = {re.sub(r"\D", "", x)[-9:] for x in TEL.findall(t)}
             cor = {x.lower() for x in CORREO.findall(t)}
             if len(tel) >= 3 or len(cor) >= 4:
-                shutil.move(str(f), str(I / "retenidas" / f.name)); apartadas += 1
+                destino, n = I / "retenidas" / f.name, 2
+                while destino.exists():        # dos con el mismo nombre: no se pisa ninguno
+                    destino = I / "retenidas" / f"{f.stem}-{n}.md"; n += 1
+                shutil.move(str(f), str(destino)); apartadas += 1
                 print(f"  apartada: {carpeta}/{f.name} ({len(tel)} teléfonos, {len(cor)} correos)")
                 continue
             n = CLAVE.sub("[no se guarda]", IBAN.sub("[cuenta bancaria: no se guarda]", DNI.sub("[documento de identidad: no se guarda]", t)))
@@ -164,7 +177,10 @@ if __name__ == "__main__":
         if d.exists():
             print("Ya hay copia de esta tanda, se deja como está:", d)     # se cortó a medias: la buena es la de antes
         else:
-            shutil.copytree(C / "fichas", d); print("copia de las fichas en", d)
+            ya = originales()
+            shutil.copytree(C / "fichas", d)
+            (d / "originales.json").write_text(json.dumps(ya, ensure_ascii=False), encoding="utf-8")
+            print("copia de las fichas en", d)
     elif orden == "tanda": sys.exit(tanda())
     elif orden == "carga": sys.exit(carga())
     elif orden == "citas": citas()

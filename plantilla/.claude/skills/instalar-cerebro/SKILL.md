@@ -24,7 +24,7 @@ Lo que gasta uso son los agentes; lo que no gasta son los guiones (`trocear.py` 
    - Entran los chats con mensajes de los últimos 30 días (`--desde AAAA-MM-DD` para cambiarlo). Cada vez prepara una tanda de hasta 1.500.000 caracteres (`--tope N`), de los más recientes a los más antiguos; lo que no cabe espera a la siguiente. No subas el tope por tu cuenta: es lo que hace que una tanda quepa en media sesión.
    - Si vienes de un corte, lánzalo igual (recuerda solo las carpetas y la fecha de la primera vez): no repite lo que ya está en `instalacion/progreso.md`. Si no queda nada por leer de la tanda y hay notas en `instalacion/notas/`, sigue en el paso 3.
    - Si en `instalacion/` hay un `fuera-por-tope.md`, es de una versión anterior que sí dejaba chats fuera: lanza `trocear.py` y entrarán ahora.
-4. `python3 .claude/skills/instalar-cerebro/comprobar.py copia` (guarda cómo están las fichas antes de escribir esta tanda).
+4. `python3 .claude/skills/instalar-cerebro/comprobar.py copia` (guarda cómo están las fichas, y qué fuentes y resultados había, antes de escribir esta tanda).
 
 ## 2. Un lector por chat, de 5 en 5
 
@@ -62,7 +62,7 @@ Con todas las notas escritas:
 
 1. `python3 .claude/skills/instalar-cerebro/comprobar.py tanda`: dice qué chats no tienen nota. Si sale alguno, lanza otra vez su lector y no sigas hasta que no salga ninguno.
 2. `python3 .claude/skills/instalar-cerebro/comprobar.py citas`: quita las «» a lo que el dueño no escribió tal cual.
-3. `python3 .claude/skills/instalar-cerebro/comprobar.py reten`: aparta a `instalacion/retenidas/` las fuentes y resultados con listas de teléfonos o correos, y tapa claves, cuentas bancarias y documentos de identidad.
+3. `python3 .claude/skills/instalar-cerebro/comprobar.py reten`: aparta a `instalacion/retenidas/` las fuentes y resultados de esta tanda (lo que ya había en el cerebro no lo toca) con listas de teléfonos o correos, y tapa claves, cuentas bancarias y documentos de identidad.
 
 ## 4. Un escritor por ficha
 
